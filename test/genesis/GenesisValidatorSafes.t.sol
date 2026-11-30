@@ -87,8 +87,8 @@ contract GenesisValidatorSafesTest is GenesisYamlAssertions, GenesisPrecompiler,
     address constant SAFE_V150_PROXY_FACTORY = 0x14F2982D601c9458F93bd70B218933A6f8165e7b;
     address constant CONSENSUS_REGISTRY = 0x07E17e17E17e17E17e17E17E17E17e17e17E17e1;
     address constant RESERVE_SAFE_BASE = 0x000000000000000000000000000007A00005EED0;
-    /// @dev The 1,000,000 TEL stake plus 1 TEL for gas
-    uint256 constant RESERVE_SAFE_BALANCE = 1_000_001e18;
+    /// @dev Exactly the 1,000,000 TEL stake: the account that submits a Safe transaction pays its gas
+    uint256 constant RESERVE_SAFE_BALANCE = 1_000_000e18;
 
     /// @dev keccak256 of `safe-v1.5.0/SafeProxy.hex`, the runtime of every v1.5.0 factory proxy
     bytes32 constant SAFE_V150_PROXY_CODEHASH = 0x4e381985ca68b3e5d27b4425fa581c19cf33146d3f887a3cfca96f55528ea46f;
@@ -270,7 +270,7 @@ contract GenesisValidatorSafesTest is GenesisYamlAssertions, GenesisPrecompiler,
 
     /// @notice The committed yaml carries the ten reserve Safes right after the validator Safes and
     /// before wrapped TEL, in order and nowhere else, each identical to a validator Safe's entry but
-    /// for its address, its comment and its balance of 1,000,001 TEL
+    /// for its address, its comment and its balance of 1,000,000 TEL
     function test_yamlCarriesReserveSafes() public view {
         string memory yaml = _genesisYaml();
         (, uint256 validatorsEnd) = _assertYamlSafeBlock(
@@ -281,7 +281,7 @@ contract GenesisValidatorSafesTest is GenesisYamlAssertions, GenesisPrecompiler,
         );
         (uint256 blockAt, uint256 blockEnd) = _assertYamlSafeBlock(
             yaml,
-            _yamlSafeEntries(_reserveSafes(), "reserve safe ", "1000001000000000000000000"),
+            _yamlSafeEntries(_reserveSafes(), "reserve safe ", "1000000000000000000000000"),
             '"0x000000000000000000000000000007a00005eed',
             "reserve safes"
         );
@@ -309,7 +309,7 @@ contract GenesisValidatorSafesTest is GenesisYamlAssertions, GenesisPrecompiler,
 
     /// @notice Each reserve Safe is configured like a validator Safe: the governance owners and
     /// threshold (three of seven), the v1.5.0 SafeL2 singleton and fallback handler, no modules, no
-    /// guard, nonce 0. It holds exactly 1,000,001 TEL
+    /// guard, nonce 0. It holds exactly 1,000,000 TEL, the stake
     function test_reserveSafesMatchValidatorSafesAndHoldTheirBalance() public view {
         address[] memory governanceOwners = IValidatorSafe(GOVERNANCE_SAFE).getOwners();
         assertEq(governanceOwners.length, 7);
@@ -337,7 +337,7 @@ contract GenesisValidatorSafesTest is GenesisYamlAssertions, GenesisPrecompiler,
     /// @notice Once the registry owner mints the ConsensusNFT for it, reserve Safe 0 stakes itself as a
     /// new validator from its own balance, through a Safe transaction three of the seven owners
     /// approve. The relayer pays the gas and the transaction sets no gas refund (`gasPrice` 0), so the
-    /// Safe spends exactly the stake and keeps 1 TEL
+    /// Safe spends exactly the stake, its whole balance, and is left empty
     function test_reserveSafeStakesNewValidatorFromItsBalance() public {
         ConsensusRegistry registry = _genesisRegistry(_validatorSafes());
         IValidatorSafe safe = IValidatorSafe(_reserveSafes()[0]);
@@ -361,7 +361,7 @@ contract GenesisValidatorSafesTest is GenesisYamlAssertions, GenesisPrecompiler,
             uint8(registry.getValidator(address(safe)).currentStatus), uint8(IConsensusRegistry.ValidatorStatus.Staked)
         );
         assertEq(address(registry).balance, registryBefore + STAKE_AMOUNT);
-        assertEq(address(safe).balance, 1e18);
+        assertEq(address(safe).balance, 0);
     }
 
     /// @notice `validator-safes.yaml` is the ordered list of the ten addresses, checksummed

@@ -42,10 +42,11 @@ EntryPoint v0.8 and Permit2 cache chain id 1 and Ethereum's EIP-712 domain separ
   The generator also writes the ten addresses, in validator order, to `deployments/genesis/validator-safes.yaml` for the node's genesis tooling
 - **Reserve Safes** (10 accounts) - Safes for the next ten validators to join mainnet, at the assigned addresses `0x000000000000000000000000000007a00005eed0` (reserve Safe 0) through `0x…07a00005eed9` (reserve Safe 9).
   They are not staked at genesis.
-  Each holds 1,000,001 TEL, the 1,000,000 TEL stake plus 1 TEL for gas, so its owners can stake a new validator from it once governance mints that validator's ConsensusNFT.
+  Each holds exactly the 1,000,000 TEL stake, so its owners can stake a new validator from it once governance mints that validator's ConsensusNFT.
+  Nothing is added for gas: the account that submits a Safe transaction pays its gas, not the Safe.
   Each is configured exactly like a validator Safe (same singleton, fallback handler, owners and threshold) and differs only in its address and balance.
   The generator builds them with factory salt nonces 10 to 19, after the validator Safes' 0 to 9, because both use the same setup data.
-  Their 10,000,010 TEL in `precompile-config.yaml` is the first balance in the file other than the governance Safe's.
+  Their 10,000,000 TEL in `precompile-config.yaml` is the first balance in the file other than the governance Safe's.
   They are not listed in `validator-safes.yaml`, which keeps only the genesis validators' Safes
 - **WTEL** - wrapped TEL (canonical WETH9 shape), genesis-assigned at the vanity address `0x00000000000000000000000000000000000037E1`. Live testnet and devnet predate this entry and keep their CREATE2 deployments until their next regenesis/reset
 - **TEL precompile** - `0x…07e1` gets one byte of code (`0xfe`) so EXTCODESIZE checks pass before the native Rust handler takes over
