@@ -263,6 +263,11 @@ contract GenerateGenesisPrecompileConfig is GenesisPrecompiler, Script {
     /// @dev TEL genesis allocation to the governance safe for gas
     uint256 public constant governanceInitialBalance = 10e18;
 
+    /// @dev TEL genesis allocation to each Safe owner. A Safe never pays the gas of its own
+    /// `execTransaction`; the account that submits it does, so each owner of the governance, validator
+    /// and reserve Safes is funded to submit their transactions from block 0
+    uint256 constant SAFE_OWNER_BALANCE = 100e18;
+
     /// @dev Each genesis validator is staked under its own Safe; validator `i` is assigned
     /// `VALIDATOR_SAFE_BASE + i`, from `0x…07310005eed0` through `0x…07310005eed9`
     uint256 constant VALIDATOR_SAFE_COUNT = 10;
@@ -672,6 +677,13 @@ contract GenerateGenesisPrecompileConfig is GenesisPrecompiler, Script {
             )
         );
 
+        // safe owners (no code), shared by the governance, validator and reserve safes and funded so
+        // they can pay the gas of the safe transactions they submit
+        fundSafeOwners();
+        for (uint256 i; i < safeOwners.length; ++i) {
+            _writeSafeOwner(safeOwners[i], i);
+        }
+
         // validator safes (have storage), one per genesis validator, at their assigned addresses.
         // The v1.5.0 suite must already be etched above: the v1.5.0 factory refuses a singleton
         // without code, and `setup` delegatecalls it
@@ -785,6 +797,14 @@ contract GenerateGenesisPrecompileConfig is GenesisPrecompiler, Script {
         );
         vm.writeLine(dest, "  nonce: 1");
         vm.writeLine(dest, "  balance: 0");
+    }
+
+    /// @dev Writes Safe owner `index` as an account without code at nonce 0 holding
+    /// `SAFE_OWNER_BALANCE`
+    function _writeSafeOwner(address owner, uint256 index) internal {
+        vm.writeLine(dest, string.concat('"', vm.toString(owner), '": # safe owner ', vm.toString(index)));
+        vm.writeLine(dest, "  nonce: 0");
+        vm.writeLine(dest, string.concat("  balance: ", vm.toString(SAFE_OWNER_BALANCE)));
     }
 
     function instantiateSafeImpl() public returns (Safe) {
@@ -1060,6 +1080,14 @@ contract GenerateGenesisPrecompileConfig is GenesisPrecompiler, Script {
         simulatedDeployments = _instantiateV150Safes(RESERVE_SAFE_BASE, RESERVE_SAFE_COUNT, VALIDATOR_SAFE_COUNT);
         for (uint256 i; i < RESERVE_SAFE_COUNT; ++i) {
             vm.deal(_reserveSafe(i), RESERVE_SAFE_BALANCE);
+        }
+    }
+
+    /// @dev Gives each Safe owner `SAFE_OWNER_BALANCE`. The owners are `safeOwners`, which the
+    /// governance, validator and reserve Safes share
+    function fundSafeOwners() public {
+        for (uint256 i; i < safeOwners.length; ++i) {
+            vm.deal(safeOwners[i], SAFE_OWNER_BALANCE);
         }
     }
 

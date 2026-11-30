@@ -75,7 +75,8 @@ interface ISafeProxy {
 /// its own address (`vm.prank`), and a non-owner relayer submits the transaction. No owner, threshold
 /// or storage slot is overridden. ECDSA signing is shown on fixture Safes built the same way but owned
 /// by test keys. It also verifies the ten reserve Safes, built like the validator Safes and funded so
-/// that each can stake one of the next ten validators to join
+/// that each can stake one of the next ten validators to join, and the seven Safe owners, funded so
+/// that each can pay the gas of the Safe transactions it submits
 contract GenesisValidatorSafesTest is GenesisYamlAssertions, GenesisPrecompiler, BlsG1PrecompileMockDeployed {
     string constant VALIDATOR_SAFES_YAML = "/deployments/genesis/validator-safes.yaml";
 
@@ -89,6 +90,8 @@ contract GenesisValidatorSafesTest is GenesisYamlAssertions, GenesisPrecompiler,
     address constant RESERVE_SAFE_BASE = 0x000000000000000000000000000007A00005EED0;
     /// @dev Exactly the 1,000,000 TEL stake: the account that submits a Safe transaction pays its gas
     uint256 constant RESERVE_SAFE_BALANCE = 1_000_000e18;
+    /// @dev 100 TEL for each Safe owner, to pay the gas of the Safe transactions it submits
+    uint256 constant SAFE_OWNER_BALANCE = 100e18;
 
     /// @dev keccak256 of `safe-v1.5.0/SafeProxy.hex`, the runtime of every v1.5.0 factory proxy
     bytes32 constant SAFE_V150_PROXY_CODEHASH = 0x4e381985ca68b3e5d27b4425fa581c19cf33146d3f887a3cfca96f55528ea46f;
@@ -123,15 +126,16 @@ contract GenesisValidatorSafesTest is GenesisYamlAssertions, GenesisPrecompiler,
     address[] simulatedSafes;
 
     function setUp() public {
-        // replay the genesis simulation: the v1.4.1 suite and the governance Safe, then the v1.5.0
-        // suite, the validator Safes and the reserve Safes, copying code and storage onto the genesis
-        // addresses
+        // replay the genesis simulation: the v1.4.1 suite, the governance Safe and its owners'
+        // balances, then the v1.5.0 suite, the validator Safes and the reserve Safes, copying code and
+        // storage onto the genesis addresses
         GenerateGenesisPrecompileConfig genesis = new GenerateGenesisPrecompileConfig();
         genesis.setUp();
         genesis.instantiateSafeL2();
         genesis.instantiateSafeProxyFactory();
         genesis.instantiateCompatibilityFallbackHandler();
         genesis.instantiateGovernanceSafe();
+        genesis.fundSafeOwners();
         genesis.instantiateSafeV150Suite();
         simulatedSafes = genesis.instantiateValidatorSafes();
         genesis.instantiateReserveSafes();
@@ -166,6 +170,19 @@ contract GenesisValidatorSafesTest is GenesisYamlAssertions, GenesisPrecompiler,
             0x000000000000000000000000000007A00005Eed7,
             0x000000000000000000000000000007a00005Eed8,
             0x000000000000000000000000000007A00005EeD9
+        ];
+    }
+
+    /// @notice The seven owners of the governance, validator and reserve Safes, in owner order
+    function _safeOwners() private pure returns (address[7] memory) {
+        return [
+            0x2358CF87e62618663E781CE52EE7a7F777aC4e65,
+            0x389C4bd707FAb237578A9603F55A02554CAa034b,
+            0xDE5346d15Dc5e0D7b3bE7feFF5d96f548c321e88,
+            0xB5DfE3a88c77a885362a9616405EAAbb5e0dB280,
+            0xDCe4Ef7679E8A81EEE8c71917b21EbbCef45B5BA,
+            0xa21B09Ff93A6ffc466F9d2D979fb2268fDaff248,
+            0x5b9e70501a845FA8105B2f8228a0d243A98d97Fc
         ];
     }
 
@@ -362,6 +379,58 @@ contract GenesisValidatorSafesTest is GenesisYamlAssertions, GenesisPrecompiler,
         );
         assertEq(address(registry).balance, registryBefore + STAKE_AMOUNT);
         assertEq(address(safe).balance, 0);
+    }
+
+    /// @notice Each of the seven Safe owners, the governance Safe's owners in owner order, holds
+    /// exactly 100 TEL at genesis to pay the gas of the Safe transactions it submits, and has no code
+    function test_safeOwnersHold100TelAndNoCode() public view {
+        address[7] memory owners = _safeOwners();
+        address[] memory governanceOwners = IValidatorSafe(GOVERNANCE_SAFE).getOwners();
+        assertEq(governanceOwners.length, owners.length);
+        for (uint256 i; i < owners.length; ++i) {
+            assertEq(governanceOwners[i], owners[i], "safe owner: order");
+            assertEq(owners[i].balance, SAFE_OWNER_BALANCE, "safe owner: balance");
+            assertEq(owners[i].code.length, 0, "safe owner: has code");
+        }
+    }
+
+    /// @notice The committed yaml carries the seven Safe owners directly after the governance Safe's
+    /// entry and before the validator Safes, in owner order, each with nonce 0, 100 TEL, no code and no
+    /// storage, and each address is a key exactly once in the file, in any letter case
+    function test_yamlCarriesSafeOwners() public view {
+        string memory yaml = _genesisYaml();
+        address[7] memory owners = _safeOwners();
+        string memory entries;
+        for (uint256 i; i < owners.length; ++i) {
+            entries = string.concat(
+                entries,
+                '"',
+                vm.toString(owners[i]),
+                '": # safe owner ',
+                vm.toString(i),
+                "\n  nonce: 0\n  balance: 100000000000000000000\n"
+            );
+        }
+
+        // the governance Safe's entry ends where the next quoted key starts a line
+        string memory governanceKey = '"0x00000000000000000000000000000000000007a0": # governance safe\n';
+        uint256 governanceAt = LibString.indexOf(yaml, governanceKey);
+        assertTrue(governanceAt != LibString.NOT_FOUND, "governance safe: missing from yaml");
+        uint256 blockAt = LibString.indexOf(yaml, '\n"', governanceAt) + 1;
+        uint256 blockEnd = blockAt + bytes(entries).length;
+        assertEq(LibString.slice(yaml, blockAt, blockEnd), entries, "safe owners: entries missing or different");
+        string memory next = '"0x000000000000000000000000000007310005eed0": # validator safe 0\n';
+        assertEq(LibString.slice(yaml, blockEnd, blockEnd + bytes(next).length), next, "safe owners: next entry");
+
+        // the block above holds each owner's key once, so the key must not occur in the rest of the file;
+        // the cheatcodes lower-case and search it outside the EVM, since LibString doing both in the EVM
+        // costs nearly half the test gas limit on a file this size
+        string memory rest =
+            vm.toLowercase(string.concat(LibString.slice(yaml, 0, blockAt), LibString.slice(yaml, blockEnd)));
+        for (uint256 i; i < owners.length; ++i) {
+            string memory key = LibString.lower(string.concat('\n"', vm.toString(owners[i]), '":'));
+            assertFalse(vm.contains(rest, key), "safe owner: key outside its entry");
+        }
     }
 
     /// @notice `validator-safes.yaml` is the ordered list of the ten addresses, checksummed
