@@ -87,7 +87,7 @@ contract GenesisValidatorSafesTest is GenesisYamlAssertions, GenesisPrecompiler,
     address constant SAFE_V150_FALLBACK_HANDLER = 0x3EfCBb83A4A7AfcB4F68D501E2c2203a38be77f4;
     address constant SAFE_V150_PROXY_FACTORY = 0x14F2982D601c9458F93bd70B218933A6f8165e7b;
     address constant CONSENSUS_REGISTRY = 0x07E17e17E17e17E17e17E17E17E17e17e17E17e1;
-    address constant RESERVE_SAFE_BASE = 0x000000000000000000000000000007A00005EED0;
+    address constant RESERVE_SAFE_BASE = 0x000000000000000000000000000007310005eED0;
     /// @dev Exactly the 1,000,000 TEL stake: the account that submits a Safe transaction pays its gas
     uint256 constant RESERVE_SAFE_BALANCE = 1_000_000e18;
     /// @dev 100 TEL for each Safe owner, to pay the gas of the Safe transactions it submits
@@ -141,24 +141,8 @@ contract GenesisValidatorSafesTest is GenesisYamlAssertions, GenesisPrecompiler,
         genesis.instantiateReserveSafes();
     }
 
-    /// @notice Validator N's Safe is `0x…07310005eedN`, in validator order
+    /// @notice Validator N's Safe is `0x…07a00005eedN`, in validator order
     function _validatorSafes() internal pure returns (address[10] memory) {
-        return [
-            0x000000000000000000000000000007310005eED0,
-            0x000000000000000000000000000007310005EEd1,
-            0x000000000000000000000000000007310005eEd2,
-            0x000000000000000000000000000007310005EED3,
-            0x000000000000000000000000000007310005Eed4,
-            0x000000000000000000000000000007310005Eed5,
-            0x000000000000000000000000000007310005EEd6,
-            0x000000000000000000000000000007310005EEd7,
-            0x000000000000000000000000000007310005eeD8,
-            0x000000000000000000000000000007310005EEd9
-        ];
-    }
-
-    /// @notice Reserve Safe N is `0x…07a00005eedN`
-    function _reserveSafes() internal pure returns (address[10] memory) {
         return [
             0x000000000000000000000000000007A00005EED0,
             0x000000000000000000000000000007a00005EeD1,
@@ -170,6 +154,22 @@ contract GenesisValidatorSafesTest is GenesisYamlAssertions, GenesisPrecompiler,
             0x000000000000000000000000000007A00005Eed7,
             0x000000000000000000000000000007a00005Eed8,
             0x000000000000000000000000000007A00005EeD9
+        ];
+    }
+
+    /// @notice Reserve Safe N is `0x…07310005eedN`
+    function _reserveSafes() internal pure returns (address[10] memory) {
+        return [
+            0x000000000000000000000000000007310005eED0,
+            0x000000000000000000000000000007310005EEd1,
+            0x000000000000000000000000000007310005eEd2,
+            0x000000000000000000000000000007310005EED3,
+            0x000000000000000000000000000007310005Eed4,
+            0x000000000000000000000000000007310005Eed5,
+            0x000000000000000000000000000007310005EEd6,
+            0x000000000000000000000000000007310005EEd7,
+            0x000000000000000000000000000007310005eeD8,
+            0x000000000000000000000000000007310005EEd9
         ];
     }
 
@@ -280,7 +280,7 @@ contract GenesisValidatorSafesTest is GenesisYamlAssertions, GenesisPrecompiler,
         _assertYamlSafeBlock(
             _genesisYaml(),
             _yamlSafeEntries(_validatorSafes(), "validator safe ", "0"),
-            '"0x000000000000000000000000000007310005eed',
+            '"0x000000000000000000000000000007a00005eed',
             "validator safes"
         );
     }
@@ -293,13 +293,13 @@ contract GenesisValidatorSafesTest is GenesisYamlAssertions, GenesisPrecompiler,
         (, uint256 validatorsEnd) = _assertYamlSafeBlock(
             yaml,
             _yamlSafeEntries(_validatorSafes(), "validator safe ", "0"),
-            '"0x000000000000000000000000000007310005eed',
+            '"0x000000000000000000000000000007a00005eed',
             "validator safes"
         );
         (uint256 blockAt, uint256 blockEnd) = _assertYamlSafeBlock(
             yaml,
             _yamlSafeEntries(_reserveSafes(), "reserve safe ", "1000000000000000000000000"),
-            '"0x000000000000000000000000000007a00005eed',
+            '"0x000000000000000000000000000007310005eed',
             "reserve safes"
         );
         assertEq(blockAt, validatorsEnd, "reserve safes: not right after the validator safes");
@@ -419,7 +419,7 @@ contract GenesisValidatorSafesTest is GenesisYamlAssertions, GenesisPrecompiler,
         uint256 blockAt = LibString.indexOf(yaml, '\n"', governanceAt) + 1;
         uint256 blockEnd = blockAt + bytes(entries).length;
         assertEq(LibString.slice(yaml, blockAt, blockEnd), entries, "safe owners: entries missing or different");
-        string memory next = '"0x000000000000000000000000000007310005eed0": # validator safe 0\n';
+        string memory next = '"0x000000000000000000000000000007a00005eed0": # validator safe 0\n';
         assertEq(LibString.slice(yaml, blockEnd, blockEnd + bytes(next).length), next, "safe owners: next entry");
 
         // the block above holds each owner's key once, so the key must not occur in the rest of the file;

@@ -38,12 +38,12 @@ EntryPoint v0.8 and Permit2 cache chain id 1 and Ethereum's EIP-712 domain separ
 - **Safe owners** (7 accounts) - the seven owners listed in `_setGovernanceSafeConfig()`, which the governance, validator and reserve Safes share, each an account without code at nonce 0 holding 100 TEL (`SAFE_OWNER_BALANCE`).
   A Safe never pays the gas of its own transactions; the account that submits one does, so the owners are funded to submit them from block 0.
   Their entries follow the governance Safe's in `precompile-config.yaml`, in owner order
-- **Validator Safes** (10 accounts) - one Safe per genesis validator, which the validator is staked under, at the assigned addresses `0x000000000000000000000000000007310005eed0` (validator 0) through `0x…07310005eed9` (validator 9).
+- **Validator Safes** (10 accounts) - one Safe per genesis validator, which the validator is staked under, at the assigned addresses `0x000000000000000000000000000007a00005eed0` (validator 0) through `0x…07a00005eed9` (validator 9).
   Each is a proxy on the **SafeL2 v1.5.0** singleton with the v1.5.0 CompatibilityFallbackHandler, no modules, no guard and no TEL.
   Its owners and threshold are the governance Safe's: the generator builds both from the same `_setGovernanceSafeConfig()` values, so a correction there changes the validator Safes too, and their addresses stay put.
   Each is created through the v1.5.0 proxy factory and its code and storage are copied to its address, as for the governance Safe.
   The generator also writes the ten addresses, in validator order, to `deployments/genesis/validator-safes.yaml` for the node's genesis tooling
-- **Reserve Safes** (10 accounts) - Safes for the next ten validators to join mainnet, at the assigned addresses `0x000000000000000000000000000007a00005eed0` (reserve Safe 0) through `0x…07a00005eed9` (reserve Safe 9).
+- **Reserve Safes** (10 accounts) - Safes for the next ten validators to join mainnet, at the assigned addresses `0x000000000000000000000000000007310005eed0` (reserve Safe 0) through `0x…07310005eed9` (reserve Safe 9).
   They are not staked at genesis.
   Each holds exactly the 1,000,000 TEL stake, so its owners can stake a new validator from it once governance mints that validator's ConsensusNFT.
   Nothing is added for gas: the account that submits a Safe transaction pays its gas, not the Safe.

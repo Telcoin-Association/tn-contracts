@@ -269,17 +269,17 @@ contract GenerateGenesisPrecompileConfig is GenesisPrecompiler, Script {
     uint256 constant SAFE_OWNER_BALANCE = 100e18;
 
     /// @dev Each genesis validator is staked under its own Safe; validator `i` is assigned
-    /// `VALIDATOR_SAFE_BASE + i`, from `0x…07310005eed0` through `0x…07310005eed9`
+    /// `VALIDATOR_SAFE_BASE + i`, from `0x…07a00005eed0` through `0x…07a00005eed9`
     uint256 constant VALIDATOR_SAFE_COUNT = 10;
-    address constant VALIDATOR_SAFE_BASE = 0x000000000000000000000000000007310005eED0;
+    address constant VALIDATOR_SAFE_BASE = 0x000000000000000000000000000007A00005EED0;
 
     /// @dev Reserve Safes for the next ten validators that join after genesis. They are not staked at
     /// genesis: each holds exactly the 1,000,000 TEL stake, so its owners can stake a new validator
     /// from it. Nothing is added for gas: the account that submits a Safe transaction pays its gas,
-    /// not the Safe. Reserve Safe `i` is assigned `RESERVE_SAFE_BASE + i`, from `0x…07a00005eed0`
-    /// through `0x…07a00005eed9`, and is configured exactly like a validator Safe
+    /// not the Safe. Reserve Safe `i` is assigned `RESERVE_SAFE_BASE + i`, from `0x…07310005eed0`
+    /// through `0x…07310005eed9`, and is configured exactly like a validator Safe
     uint256 constant RESERVE_SAFE_COUNT = 10;
-    address constant RESERVE_SAFE_BASE = 0x000000000000000000000000000007A00005EED0;
+    address constant RESERVE_SAFE_BASE = 0x000000000000000000000000000007310005eED0;
     uint256 constant RESERVE_SAFE_BALANCE = 1_000_000e18;
 
     /// @dev `FallbackManager.FALLBACK_HANDLER_STORAGE_SLOT`, the same in Safe v1.4.1 and v1.5.0
