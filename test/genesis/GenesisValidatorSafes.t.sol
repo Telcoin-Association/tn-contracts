@@ -76,7 +76,9 @@ interface ISafeProxy {
 /// or storage slot is overridden. ECDSA signing is shown on fixture Safes built the same way but owned
 /// by test keys. It also verifies the ten reserve Safes, built like the validator Safes and funded so
 /// that each can stake one of the next ten validators to join, and the seven Safe owners, funded so
-/// that each can pay the gas of the Safe transactions it submits
+/// that each can pay the gas of the Safe transactions it submits. Last, it verifies the genesis TEL
+/// supply: the TEL precompile carries the total supply, and the governance Safe holds the part of it
+/// that no other genesis account holds
 contract GenesisValidatorSafesTest is GenesisYamlAssertions, GenesisPrecompiler, BlsG1PrecompileMockDeployed {
     string constant VALIDATOR_SAFES_YAML = "/deployments/genesis/validator-safes.yaml";
 
@@ -92,6 +94,9 @@ contract GenesisValidatorSafesTest is GenesisYamlAssertions, GenesisPrecompiler,
     uint256 constant RESERVE_SAFE_BALANCE = 1_000_000e18;
     /// @dev 1,000 TEL for each Safe owner, to pay the gas of the Safe transactions it submits
     uint256 constant SAFE_OWNER_BALANCE = 1000e18;
+    /// @dev The 100,000,000,000 TEL supply less the node's 75,010,000 TEL, the reserve Safes'
+    /// 10,000,000 TEL and the Safe owners' 7,000 TEL
+    uint256 constant GOVERNANCE_SAFE_BALANCE = 99_914_983_000e18;
 
     /// @dev keccak256 of `safe-v1.5.0/SafeProxy.hex`, the runtime of every v1.5.0 factory proxy
     bytes32 constant SAFE_V150_PROXY_CODEHASH = 0x4e381985ca68b3e5d27b4425fa581c19cf33146d3f887a3cfca96f55528ea46f;
@@ -431,6 +436,97 @@ contract GenesisValidatorSafesTest is GenesisYamlAssertions, GenesisPrecompiler,
             string memory key = LibString.lower(string.concat('\n"', vm.toString(owners[i]), '":'));
             assertFalse(vm.contains(rest, key), "safe owner: key outside its entry");
         }
+    }
+
+    /// @notice The governance Safe holds the part of the TEL supply that no other genesis account holds,
+    /// 99,914,983,000 TEL, in the replayed genesis and in its entry in the committed yaml
+    function test_governanceSafeHoldsTheSupplyNoOtherAccountHolds() public view {
+        assertEq(GOVERNANCE_SAFE.balance, GOVERNANCE_SAFE_BALANCE);
+        assertTrue(
+            vm.contains(
+                _genesisYaml(),
+                '"0x00000000000000000000000000000000000007a0": # governance safe\n  nonce: 1\n  balance: 99914983000000000000000000000\n  code: '
+            ),
+            "governance safe: yaml entry missing or its balance differs"
+        );
+    }
+
+    /// @notice The committed yaml's balances are the governance Safe's, the ten reserve Safes' and the
+    /// seven Safe owners', each exactly once, and no other entry carries a balance. They total
+    /// 99,924,990,000 TEL, the 100,000,000,000 TEL supply less the 75,010,000 TEL the node's genesis
+    /// ceremony allocates: the ten validator stakes, the Issuance contract's 65,000,000 TEL and the two
+    /// LayerZero bridge accounts' 5,000 TEL each. The cheatcodes split the yaml into its entries and find
+    /// each balance outside the EVM, since doing either in the EVM over a file this size does not fit
+    /// the test gas limit
+    function test_yamlBalancesAreTheSupplyLessTheNodeAllocation() public view {
+        address[18] memory funded;
+        uint256[18] memory expected;
+        funded[0] = GOVERNANCE_SAFE;
+        expected[0] = GOVERNANCE_SAFE_BALANCE;
+        address[10] memory reserves = _reserveSafes();
+        for (uint256 i; i < reserves.length; ++i) {
+            funded[1 + i] = reserves[i];
+            expected[1 + i] = RESERVE_SAFE_BALANCE;
+        }
+        address[7] memory owners = _safeOwners();
+        for (uint256 i; i < owners.length; ++i) {
+            funded[11 + i] = owners[i];
+            expected[11 + i] = SAFE_OWNER_BALANCE;
+        }
+
+        // every entry's key is a quoted address at the start of a line; the first part is the `---` marker
+        string[] memory entries = vm.split(_genesisYaml(), '\n"');
+        assertEq(entries.length, 1 + 94, "yaml: not 94 entries");
+        bool[18] memory seen;
+        uint256 total;
+        for (uint256 i = 1; i < entries.length; ++i) {
+            uint256 balanceAt = vm.indexOf(entries[i], "\n  balance: ");
+            assertTrue(balanceAt != LibString.NOT_FOUND, "yaml: entry without a balance");
+            balanceAt += bytes("\n  balance: ").length;
+            uint256 balance =
+                vm.parseUint(LibString.slice(entries[i], balanceAt, LibString.indexOf(entries[i], "\n", balanceAt)));
+            if (balance == 0) continue;
+
+            address account = vm.parseAddress(LibString.slice(entries[i], 0, 42));
+            uint256 j;
+            while (j < funded.length && funded[j] != account) ++j;
+            assertTrue(j < funded.length, "yaml: a balance outside the governance, reserve and owner accounts");
+            assertFalse(seen[j], "yaml: an account carries a balance twice");
+            seen[j] = true;
+            assertEq(balance, expected[j], "yaml: balance differs");
+            total += balance;
+        }
+        for (uint256 j; j < seen.length; ++j) {
+            assertTrue(seen[j], "yaml: a funded account carries no balance");
+        }
+        assertEq(total, 99_924_990_000e18);
+        assertEq(total, 100_000_000_000e18 - 75_010_000e18);
+    }
+
+    /// @notice The committed yaml ends with the TEL precompile's entry, exactly: nonce 0, no balance, one
+    /// byte of code, and the 100,000,000,000 TEL total supply, in wei, in slot 100, where the node's TEL
+    /// precompile reads it. The address is a key nowhere else in the file, in any letter case
+    function test_yamlCarriesTelPrecompileWithTotalSupply() public view {
+        string memory yaml = _genesisYaml();
+        string memory entry = string.concat(
+            '"0x00000000000000000000000000000000000007e1": # TEL precompile\n',
+            "  nonce: 0\n",
+            "  balance: 0\n",
+            '  code: "0xfe"\n',
+            "  storage:\n",
+            '    "0x0000000000000000000000000000000000000000000000000000000000000064": ',
+            '"0x0000000000000000000000000000000000000001431e0fae6d7217caa0000000"\n'
+        );
+        assertTrue(LibString.endsWith(yaml, entry), "TEL precompile: not the last entry, or it differs");
+        // the slot is 100 and the value 100,000,000,000 TEL in wei
+        assertEq(uint256(0x0000000000000000000000000000000000000000000000000000000000000064), 100);
+        assertEq(uint256(0x0000000000000000000000000000000000000001431e0fae6d7217caa0000000), 100_000_000_000e18);
+
+        string memory rest = vm.toLowercase(LibString.slice(yaml, 0, bytes(yaml).length - bytes(entry).length));
+        assertFalse(
+            vm.contains(rest, '\n"0x00000000000000000000000000000000000007e1":'),
+            "TEL precompile: key outside its entry"
+        );
     }
 
     /// @notice `validator-safes.yaml` is the ordered list of the ten addresses, checksummed

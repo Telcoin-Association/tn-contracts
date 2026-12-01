@@ -260,13 +260,37 @@ contract GenerateGenesisPrecompileConfig is GenesisPrecompiler, Script {
 
     uint256 sharedBalance = 0;
 
-    /// @dev TEL genesis allocation to the governance safe for gas
-    uint256 public constant governanceInitialBalance = 10e18;
+    /// @dev The TEL total supply, 100,000,000,000 TEL, all of it allocated at genesis. The node's TEL
+    /// precompile returns it from `totalSupply()`, reading it from `TEL_TOTAL_SUPPLY_SLOT` of the TEL
+    /// precompile account, which `instantiateTelPrecompile` writes
+    uint256 constant TEL_TOTAL_SUPPLY = 100_000_000_000e18;
+
+    /// @dev The node's `TOTAL_SUPPLY_SLOT`: the plain storage slot 100 of the TEL precompile account
+    /// `0x…07e1`, where the node's TEL precompile keeps the total supply, in wei
+    bytes32 constant TEL_TOTAL_SUPPLY_SLOT = bytes32(uint256(100));
+
+    /// @dev The TEL the node's genesis ceremony allocates outside this file, 75,010,000 TEL: the ten
+    /// genesis validators' stakes of 1,000,000 TEL each in the ConsensusRegistry, 65,000,000 TEL on the
+    /// Issuance contract, and 5,000 TEL to each of the two LayerZero bridge accounts. A change to any of
+    /// these in the node's ceremony needs the same change here
+    uint256 constant NODE_GENESIS_ALLOCATION = 75_010_000e18;
+
+    /// @dev TEL genesis allocation to the governance Safe: the part of `TEL_TOTAL_SUPPLY` that no other
+    /// genesis account holds, 99,914,983,000 TEL. It is derived rather than typed, so that the node's
+    /// allocation and this file's balances sum to exactly the total supply, and a change to the reserve
+    /// Safes' or the Safe owners' balances moves the governance Safe's by the same amount
+    uint256 public constant governanceInitialBalance = TEL_TOTAL_SUPPLY - NODE_GENESIS_ALLOCATION
+        - (RESERVE_SAFE_COUNT * RESERVE_SAFE_BALANCE) - (SAFE_OWNER_COUNT * SAFE_OWNER_BALANCE);
 
     /// @dev TEL genesis allocation to each Safe owner. A Safe never pays the gas of its own
     /// `execTransaction`; the account that submits it does, so each owner of the governance, validator
     /// and reserve Safes is funded to submit their transactions from block 0
     uint256 constant SAFE_OWNER_BALANCE = 1000e18;
+
+    /// @dev The number of Safe owners, the length of the `safeOwners` list `_setGovernanceSafeConfig`
+    /// builds. `governanceInitialBalance` subtracts `SAFE_OWNER_COUNT` owners at `SAFE_OWNER_BALANCE`
+    /// each, and `fundSafeOwners` asserts that it funds exactly this many
+    uint256 constant SAFE_OWNER_COUNT = 7;
 
     /// @dev Each genesis validator is staked under its own Safe; validator `i` is assigned
     /// `VALIDATOR_SAFE_BASE + i`, from `0x…07a00005eed0` through `0x…07a00005eed9`
@@ -1033,6 +1057,7 @@ contract GenerateGenesisPrecompileConfig is GenesisPrecompiler, Script {
     /// Transaction Service indexes — governance must not be the one Safe on the
     /// network that tooling cannot index. `deployments.SafeImpl` stays the L1
     /// singleton: it is still a predeploy and still the factory-default implementation.
+    /// The governance Safe is given `governanceInitialBalance`, the balance its yaml entry carries.
     function instantiateGovernanceSafe() public returns (Safe simulatedDeployment) {
         vm.startStateDiffRecording();
 
@@ -1043,6 +1068,7 @@ contract GenerateGenesisPrecompileConfig is GenesisPrecompiler, Script {
         Vm.AccountAccess[] memory safeRecords = vm.stopAndReturnStateDiff();
         bytes32[] memory slots = saveWrittenSlots(address(simulatedDeployment), safeRecords);
         copyContractState(address(simulatedDeployment), address(governanceSafe), slots);
+        vm.deal(address(governanceSafe), governanceInitialBalance);
     }
 
     /// @dev `Safe.setup` calldata for every Safe genesis carries: the governance owners and threshold
@@ -1084,8 +1110,10 @@ contract GenerateGenesisPrecompileConfig is GenesisPrecompiler, Script {
     }
 
     /// @dev Gives each Safe owner `SAFE_OWNER_BALANCE`. The owners are `safeOwners`, which the
-    /// governance, validator and reserve Safes share
+    /// governance, validator and reserve Safes share, and there must be `SAFE_OWNER_COUNT` of them, the
+    /// count `governanceInitialBalance` is derived with
     function fundSafeOwners() public {
+        assertEq(safeOwners.length, SAFE_OWNER_COUNT, "safe owners: count differs from SAFE_OWNER_COUNT");
         for (uint256 i; i < safeOwners.length; ++i) {
             vm.deal(safeOwners[i], SAFE_OWNER_BALANCE);
         }
@@ -1212,12 +1240,22 @@ contract GenerateGenesisPrecompileConfig is GenesisPrecompiler, Script {
         vm.writeLine(dest, "  balance: 0");
     }
 
-    /// @dev Writes TEL precompile genesis account so EXTCODESIZE returns non-zero
+    /// @dev Writes the TEL precompile genesis account: one byte of code so EXTCODESIZE returns non-zero,
+    /// and the total supply. The node's TEL precompile keeps its total supply in slot 100
+    /// (`TOTAL_SUPPLY_SLOT`, here `TEL_TOTAL_SUPPLY_SLOT`), in wei, so genesis writes `TEL_TOTAL_SUPPLY`
+    /// there, in the storage format `yamlAppendGenesisAccount` writes
     function instantiateTelPrecompile() internal {
         vm.writeLine(dest, '"0x00000000000000000000000000000000000007e1": # TEL precompile');
         vm.writeLine(dest, "  nonce: 0");
         vm.writeLine(dest, "  balance: 0");
         vm.writeLine(dest, '  code: "0xfe"'); // use "" otherwise yaml deserializes a number
+        vm.writeLine(dest, "  storage:");
+        vm.writeLine(
+            dest,
+            string.concat(
+                '    "', vm.toString(TEL_TOTAL_SUPPLY_SLOT), '": "', vm.toString(bytes32(TEL_TOTAL_SUPPLY)), '"'
+            )
+        );
     }
 
     /// @dev Writes EIP-2935 and EIP-4788 system contracts configuration directly to the yaml
