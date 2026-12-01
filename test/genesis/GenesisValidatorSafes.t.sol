@@ -90,8 +90,8 @@ contract GenesisValidatorSafesTest is GenesisYamlAssertions, GenesisPrecompiler,
     address constant RESERVE_SAFE_BASE = 0x000000000000000000000000000007310005eED0;
     /// @dev Exactly the 1,000,000 TEL stake: the account that submits a Safe transaction pays its gas
     uint256 constant RESERVE_SAFE_BALANCE = 1_000_000e18;
-    /// @dev 100 TEL for each Safe owner, to pay the gas of the Safe transactions it submits
-    uint256 constant SAFE_OWNER_BALANCE = 100e18;
+    /// @dev 1,000 TEL for each Safe owner, to pay the gas of the Safe transactions it submits
+    uint256 constant SAFE_OWNER_BALANCE = 1000e18;
 
     /// @dev keccak256 of `safe-v1.5.0/SafeProxy.hex`, the runtime of every v1.5.0 factory proxy
     bytes32 constant SAFE_V150_PROXY_CODEHASH = 0x4e381985ca68b3e5d27b4425fa581c19cf33146d3f887a3cfca96f55528ea46f;
@@ -382,8 +382,8 @@ contract GenesisValidatorSafesTest is GenesisYamlAssertions, GenesisPrecompiler,
     }
 
     /// @notice Each of the seven Safe owners, the governance Safe's owners in owner order, holds
-    /// exactly 100 TEL at genesis to pay the gas of the Safe transactions it submits, and has no code
-    function test_safeOwnersHold100TelAndNoCode() public view {
+    /// exactly 1,000 TEL at genesis to pay the gas of the Safe transactions it submits, and has no code
+    function test_safeOwnersHold1000TelAndNoCode() public view {
         address[7] memory owners = _safeOwners();
         address[] memory governanceOwners = IValidatorSafe(GOVERNANCE_SAFE).getOwners();
         assertEq(governanceOwners.length, owners.length);
@@ -395,7 +395,7 @@ contract GenesisValidatorSafesTest is GenesisYamlAssertions, GenesisPrecompiler,
     }
 
     /// @notice The committed yaml carries the seven Safe owners directly after the governance Safe's
-    /// entry and before the validator Safes, in owner order, each with nonce 0, 100 TEL, no code and no
+    /// entry and before the validator Safes, in owner order, each with nonce 0, 1,000 TEL, no code and no
     /// storage, and each address is a key exactly once in the file, in any letter case
     function test_yamlCarriesSafeOwners() public view {
         string memory yaml = _genesisYaml();
@@ -408,7 +408,7 @@ contract GenesisValidatorSafesTest is GenesisYamlAssertions, GenesisPrecompiler,
                 vm.toString(owners[i]),
                 '": # safe owner ',
                 vm.toString(i),
-                "\n  nonce: 0\n  balance: 100000000000000000000\n"
+                "\n  nonce: 0\n  balance: 1000000000000000000000\n"
             );
         }
 

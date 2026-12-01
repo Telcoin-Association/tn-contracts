@@ -35,7 +35,7 @@ EntryPoint v0.8 and Permit2 cache chain id 1 and Ethereum's EIP-712 domain separ
 
 - **Governance Safe** - a 3-of-7 multisig proxy on the **SafeL2** singleton (so Safe Transaction Service can index it) with hardcoded owner addresses and threshold, referencing the CompatibilityFallbackHandler, funded with 10 TEL for gas.
   Validator stakes and issuance are allocated in the node's genesis ceremony, not in this yaml
-- **Safe owners** (7 accounts) - the seven owners listed in `_setGovernanceSafeConfig()`, which the governance, validator and reserve Safes share, each an account without code at nonce 0 holding 100 TEL (`SAFE_OWNER_BALANCE`).
+- **Safe owners** (7 accounts) - the seven owners listed in `_setGovernanceSafeConfig()`, which the governance, validator and reserve Safes share, each an account without code at nonce 0 holding 1,000 TEL (`SAFE_OWNER_BALANCE`).
   A Safe never pays the gas of its own transactions; the account that submits one does, so the owners are funded to submit them from block 0.
   Their entries follow the governance Safe's in `precompile-config.yaml`, in owner order
 - **Validator Safes** (10 accounts) - one Safe per genesis validator, which the validator is staked under, at the assigned addresses `0x000000000000000000000000000007a00005eed0` (validator 0) through `0x…07a00005eed9` (validator 9).
@@ -49,7 +49,7 @@ EntryPoint v0.8 and Permit2 cache chain id 1 and Ethereum's EIP-712 domain separ
   Nothing is added for gas: the account that submits a Safe transaction pays its gas, not the Safe.
   Each is configured exactly like a validator Safe (same singleton, fallback handler, owners and threshold) and differs only in its address and balance.
   The generator builds them with factory salt nonces 10 to 19, after the validator Safes' 0 to 9, because both use the same setup data.
-  Their 10,000,000 TEL, the Safe owners' 700 TEL and the governance Safe's 10 TEL are the only balances in `precompile-config.yaml`, 10,000,710 TEL in all.
+  Their 10,000,000 TEL, the Safe owners' 7,000 TEL and the governance Safe's 10 TEL are the only balances in `precompile-config.yaml`, 10,007,010 TEL in all.
   They are not listed in `validator-safes.yaml`, which keeps only the genesis validators' Safes
 - **WTEL** - wrapped TEL (canonical WETH9 shape), genesis-assigned at the vanity address `0x00000000000000000000000000000000000037E1`. Live testnet and devnet predate this entry and keep their CREATE2 deployments until their next regenesis/reset
 - **TEL precompile** - `0x…07e1` gets one byte of code (`0xfe`) so EXTCODESIZE checks pass before the native Rust handler takes over

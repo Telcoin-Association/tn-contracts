@@ -266,7 +266,7 @@ contract GenerateGenesisPrecompileConfig is GenesisPrecompiler, Script {
     /// @dev TEL genesis allocation to each Safe owner. A Safe never pays the gas of its own
     /// `execTransaction`; the account that submits it does, so each owner of the governance, validator
     /// and reserve Safes is funded to submit their transactions from block 0
-    uint256 constant SAFE_OWNER_BALANCE = 100e18;
+    uint256 constant SAFE_OWNER_BALANCE = 1000e18;
 
     /// @dev Each genesis validator is staked under its own Safe; validator `i` is assigned
     /// `VALIDATOR_SAFE_BASE + i`, from `0x…07a00005eed0` through `0x…07a00005eed9`
