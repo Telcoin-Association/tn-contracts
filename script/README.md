@@ -6,7 +6,7 @@
 
 ### What it does
 
-Writes every genesis account (77 in total) to the YAML: addresses, nonces, balances, bytecode, and storage slots.
+Writes every genesis account (94 in total) to the YAML: addresses, nonces, balances, bytecode, and storage slots.
 
 **Canonical Safe v1.4.1 suite** (13 contracts, byte-exact runtime bytes vendored under `deployments/genesis/canonical-bytecode/` — see its README for provenance and hashes), etched at the canonical cross-chain addresses:
 
@@ -33,14 +33,30 @@ EntryPoint v0.8 and Permit2 cache chain id 1 and Ethereum's EIP-712 domain separ
 
 **Governance and TEL**:
 
-- **Governance Safe** - a 3-of-7 multisig proxy on the **SafeL2** singleton (so Safe Transaction Service can index it) with hardcoded owner addresses and threshold, referencing the CompatibilityFallbackHandler, funded with 10 TEL for gas. The rest of the TEL genesis allocation (validator stakes, issuance) happens in the node's genesis ceremony, not in this yaml
-- **Validator Safes** (10 accounts) - one Safe per genesis validator, which the validator is staked under, at the assigned addresses `0x000000000000000000000000000007310005eed0` (validator 0) through `0x…07310005eed9` (validator 9).
+- **Governance Safe** - a 3-of-7 multisig proxy on the **SafeL2** singleton (so Safe Transaction Service can index it) with hardcoded owner addresses and threshold, referencing the CompatibilityFallbackHandler.
+  The node's genesis ceremony allocates 75,010,000 TEL outside this yaml (`NODE_GENESIS_ALLOCATION`): the ten validator stakes of 1,000,000 TEL, 65,000,000 TEL on the Issuance contract and 5,000 TEL to each of the two LayerZero bridge accounts.
+  The governance Safe holds the part of the 100,000,000,000 TEL supply (`TEL_TOTAL_SUPPLY`) that no other genesis account holds, 99,914,983,000 TEL (`governanceInitialBalance`).
+  The generator derives that figure rather than stating it, as the supply less the node's allocation, the reserve Safes' balances and the Safe owners' balances, so the genesis balances sum to exactly the supply and a change to any of those moves the governance Safe's balance by the same amount
+- **Safe owners** (7 accounts) - the seven owners listed in `_setGovernanceSafeConfig()`, which the governance, validator and reserve Safes share, each an account without code at nonce 0 holding 1,000 TEL (`SAFE_OWNER_BALANCE`).
+  A Safe never pays the gas of its own transactions; the account that submits one does, so the owners are funded to submit them from block 0.
+  Their entries follow the governance Safe's in `precompile-config.yaml`, in owner order
+- **Validator Safes** (10 accounts) - one Safe per genesis validator, which the validator is staked under, at the assigned addresses `0x000000000000000000000000000007a00005eed0` (validator 0) through `0x…07a00005eed9` (validator 9).
   Each is a proxy on the **SafeL2 v1.5.0** singleton with the v1.5.0 CompatibilityFallbackHandler, no modules, no guard and no TEL.
   Its owners and threshold are the governance Safe's: the generator builds both from the same `_setGovernanceSafeConfig()` values, so a correction there changes the validator Safes too, and their addresses stay put.
   Each is created through the v1.5.0 proxy factory and its code and storage are copied to its address, as for the governance Safe.
   The generator also writes the ten addresses, in validator order, to `deployments/genesis/validator-safes.yaml` for the node's genesis tooling
+- **Reserve Safes** (10 accounts) - Safes for the next ten validators to join mainnet, at the assigned addresses `0x000000000000000000000000000007310005eed0` (reserve Safe 0) through `0x…07310005eed9` (reserve Safe 9).
+  They are not staked at genesis.
+  Each holds exactly the 1,000,000 TEL stake, so its owners can stake a new validator from it once governance mints that validator's ConsensusNFT.
+  Nothing is added for gas: the account that submits a Safe transaction pays its gas, not the Safe.
+  Each is configured exactly like a validator Safe (same singleton, fallback handler, owners and threshold) and differs only in its address and balance.
+  The generator builds them with factory salt nonces 10 to 19, after the validator Safes' 0 to 9, because both use the same setup data.
+  Their 10,000,000 TEL, the Safe owners' 7,000 TEL and the governance Safe's 99,914,983,000 TEL are the only balances in `precompile-config.yaml`, 99,924,990,000 TEL in all.
+  With the node's 75,010,000 TEL that is the 100,000,000,000 TEL supply.
+  They are not listed in `validator-safes.yaml`, which keeps only the genesis validators' Safes
 - **WTEL** - wrapped TEL (canonical WETH9 shape), genesis-assigned at the vanity address `0x00000000000000000000000000000000000037E1`. Live testnet and devnet predate this entry and keep their CREATE2 deployments until their next regenesis/reset
-- **TEL precompile** - `0x…07e1` gets one byte of code (`0xfe`) so EXTCODESIZE checks pass before the native Rust handler takes over
+- **TEL precompile** - `0x…07e1` gets one byte of code (`0xfe`) so EXTCODESIZE checks pass before the native Rust handler takes over.
+  Its storage slot 100 holds the total supply in wei, 100,000,000,000 TEL (`TEL_TOTAL_SUPPLY`): the node's TEL precompile keeps it there (`TOTAL_SUPPLY_SLOT`) and returns it from `totalSupply()`
 
 **Deterministic-deployment infrastructure**, each with its deployer EOA at nonce 1 (presigned/keyless creation tx marked spent):
 
@@ -52,11 +68,14 @@ EntryPoint v0.8 and Permit2 cache chain id 1 and Ethereum's EIP-712 domain separ
 
 Re-run this script **any time you change**:
 
-- Governance safe owner addresses or threshold (`_setGovernanceSafeConfig()`), which the validator Safes share
+- Governance safe owner addresses or threshold (`_setGovernanceSafeConfig()`), which the validator and reserve Safes share
 - Vendored canonical bytecode under `deployments/genesis/canonical-bytecode/` (the generator asserts each file's keccak256 before etching)
 - Addresses in `deployments/deployments-mainnet.json` that the script reads (e.g., `Safe`, `SafeImpl`, `SafeProxyFactory`, `CompatibilityFallbackHandler`)
 - System contract bytecode (EIP-2935, EIP-4788)
-- The governance Safe's genesis balance (`governanceInitialBalance`)
+- The TEL total supply (`TEL_TOTAL_SUPPLY`)
+- The node's genesis allocation (`NODE_GENESIS_ALLOCATION`), which must follow any change the node's genesis ceremony makes to a validator stake, the Issuance contract's balance or the LayerZero bridge accounts' balances
+- The genesis balance of the reserve Safes (`RESERVE_SAFE_BALANCE`) or the Safe owners (`SAFE_OWNER_BALANCE`).
+  The governance Safe's balance (`governanceInitialBalance`) is derived from these and the two above, so it moves with any of them
 
 ### How to run
 

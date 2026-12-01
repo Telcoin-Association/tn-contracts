@@ -260,13 +260,51 @@ contract GenerateGenesisPrecompileConfig is GenesisPrecompiler, Script {
 
     uint256 sharedBalance = 0;
 
-    /// @dev TEL genesis allocation to the governance safe for gas
-    uint256 public constant governanceInitialBalance = 10e18;
+    /// @dev The TEL total supply, 100,000,000,000 TEL, all of it allocated at genesis. The node's TEL
+    /// precompile returns it from `totalSupply()`, reading it from `TEL_TOTAL_SUPPLY_SLOT` of the TEL
+    /// precompile account, which `instantiateTelPrecompile` writes
+    uint256 constant TEL_TOTAL_SUPPLY = 100_000_000_000e18;
+
+    /// @dev The node's `TOTAL_SUPPLY_SLOT`: the plain storage slot 100 of the TEL precompile account
+    /// `0x…07e1`, where the node's TEL precompile keeps the total supply, in wei
+    bytes32 constant TEL_TOTAL_SUPPLY_SLOT = bytes32(uint256(100));
+
+    /// @dev The TEL the node's genesis ceremony allocates outside this file, 75,010,000 TEL: the ten
+    /// genesis validators' stakes of 1,000,000 TEL each in the ConsensusRegistry, 65,000,000 TEL on the
+    /// Issuance contract, and 5,000 TEL to each of the two LayerZero bridge accounts. A change to any of
+    /// these in the node's ceremony needs the same change here
+    uint256 constant NODE_GENESIS_ALLOCATION = 75_010_000e18;
+
+    /// @dev TEL genesis allocation to the governance Safe: the part of `TEL_TOTAL_SUPPLY` that no other
+    /// genesis account holds, 99,914,983,000 TEL. It is derived rather than typed, so that the node's
+    /// allocation and this file's balances sum to exactly the total supply, and a change to the reserve
+    /// Safes' or the Safe owners' balances moves the governance Safe's by the same amount
+    uint256 public constant governanceInitialBalance = TEL_TOTAL_SUPPLY - NODE_GENESIS_ALLOCATION
+        - (RESERVE_SAFE_COUNT * RESERVE_SAFE_BALANCE) - (SAFE_OWNER_COUNT * SAFE_OWNER_BALANCE);
+
+    /// @dev TEL genesis allocation to each Safe owner. A Safe never pays the gas of its own
+    /// `execTransaction`; the account that submits it does, so each owner of the governance, validator
+    /// and reserve Safes is funded to submit their transactions from block 0
+    uint256 constant SAFE_OWNER_BALANCE = 1000e18;
+
+    /// @dev The number of Safe owners, the length of the `safeOwners` list `_setGovernanceSafeConfig`
+    /// builds. `governanceInitialBalance` subtracts `SAFE_OWNER_COUNT` owners at `SAFE_OWNER_BALANCE`
+    /// each, and `fundSafeOwners` asserts that it funds exactly this many
+    uint256 constant SAFE_OWNER_COUNT = 7;
 
     /// @dev Each genesis validator is staked under its own Safe; validator `i` is assigned
-    /// `VALIDATOR_SAFE_BASE + i`, from `0x…07310005eed0` through `0x…07310005eed9`
+    /// `VALIDATOR_SAFE_BASE + i`, from `0x…07a00005eed0` through `0x…07a00005eed9`
     uint256 constant VALIDATOR_SAFE_COUNT = 10;
-    address constant VALIDATOR_SAFE_BASE = 0x000000000000000000000000000007310005eED0;
+    address constant VALIDATOR_SAFE_BASE = 0x000000000000000000000000000007A00005EED0;
+
+    /// @dev Reserve Safes for the next ten validators that join after genesis. They are not staked at
+    /// genesis: each holds exactly the 1,000,000 TEL stake, so its owners can stake a new validator
+    /// from it. Nothing is added for gas: the account that submits a Safe transaction pays its gas,
+    /// not the Safe. Reserve Safe `i` is assigned `RESERVE_SAFE_BASE + i`, from `0x…07310005eed0`
+    /// through `0x…07310005eed9`, and is configured exactly like a validator Safe
+    uint256 constant RESERVE_SAFE_COUNT = 10;
+    address constant RESERVE_SAFE_BASE = 0x000000000000000000000000000007310005eED0;
+    uint256 constant RESERVE_SAFE_BALANCE = 1_000_000e18;
 
     /// @dev `FallbackManager.FALLBACK_HANDLER_STORAGE_SLOT`, the same in Safe v1.4.1 and v1.5.0
     bytes32 constant SAFE_FALLBACK_HANDLER_SLOT = keccak256("fallback_manager.handler.address");
@@ -663,6 +701,13 @@ contract GenerateGenesisPrecompileConfig is GenesisPrecompiler, Script {
             )
         );
 
+        // safe owners (no code), shared by the governance, validator and reserve safes and funded so
+        // they can pay the gas of the safe transactions they submit
+        fundSafeOwners();
+        for (uint256 i; i < safeOwners.length; ++i) {
+            _writeSafeOwner(safeOwners[i], i);
+        }
+
         // validator safes (have storage), one per genesis validator, at their assigned addresses.
         // The v1.5.0 suite must already be etched above: the v1.5.0 factory refuses a singleton
         // without code, and `setup` delegatecalls it
@@ -680,6 +725,22 @@ contract GenerateGenesisPrecompileConfig is GenesisPrecompiler, Script {
             );
         }
         _writeValidatorSafeList();
+
+        // reserve safes (have storage), built like the validator safes and prefunded so each can
+        // stake one of the next ten validators to join
+        address[] memory simulatedReserveSafes = instantiateReserveSafes();
+        for (uint256 i; i < RESERVE_SAFE_COUNT; ++i) {
+            assertTrue(
+                yamlAppendGenesisAccount(
+                    dest,
+                    simulatedReserveSafes[i],
+                    _reserveSafe(i),
+                    PREDEPLOY_NONCE,
+                    RESERVE_SAFE_BALANCE,
+                    string.concat("reserve safe ", vm.toString(i))
+                )
+            );
+        }
 
         // wrapped TEL (no constructor, no storage; name/symbol/decimals are constants)
         address simulatedWTEL = address(instantiateWTEL());
@@ -706,7 +767,7 @@ contract GenerateGenesisPrecompileConfig is GenesisPrecompiler, Script {
         safeOwners.push(0x2358CF87e62618663E781CE52EE7a7F777aC4e65); // l
         safeOwners.push(0x389C4bd707FAb237578A9603F55A02554CAa034b); // s
         safeOwners.push(0xDE5346d15Dc5e0D7b3bE7feFF5d96f548c321e88); // g
-        safeOwners.push(0xf5b3944629F9303fa94670B2a6611eE1b11Cd538); // p
+        safeOwners.push(0xB5DfE3a88c77a885362a9616405EAAbb5e0dB280); // p
         safeOwners.push(0xDCe4Ef7679E8A81EEE8c71917b21EbbCef45B5BA); // c
         safeOwners.push(0xa21B09Ff93A6ffc466F9d2D979fb2268fDaff248); // no
         safeOwners.push(0x5b9e70501a845FA8105B2f8228a0d243A98d97Fc); // ni
@@ -760,6 +821,14 @@ contract GenerateGenesisPrecompileConfig is GenesisPrecompiler, Script {
         );
         vm.writeLine(dest, "  nonce: 1");
         vm.writeLine(dest, "  balance: 0");
+    }
+
+    /// @dev Writes Safe owner `index` as an account without code at nonce 0 holding
+    /// `SAFE_OWNER_BALANCE`
+    function _writeSafeOwner(address owner, uint256 index) internal {
+        vm.writeLine(dest, string.concat('"', vm.toString(owner), '": # safe owner ', vm.toString(index)));
+        vm.writeLine(dest, "  nonce: 0");
+        vm.writeLine(dest, string.concat("  balance: ", vm.toString(SAFE_OWNER_BALANCE)));
     }
 
     function instantiateSafeImpl() public returns (Safe) {
@@ -988,6 +1057,7 @@ contract GenerateGenesisPrecompileConfig is GenesisPrecompiler, Script {
     /// Transaction Service indexes — governance must not be the one Safe on the
     /// network that tooling cannot index. `deployments.SafeImpl` stays the L1
     /// singleton: it is still a predeploy and still the factory-default implementation.
+    /// The governance Safe is given `governanceInitialBalance`, the balance its yaml entry carries.
     function instantiateGovernanceSafe() public returns (Safe simulatedDeployment) {
         vm.startStateDiffRecording();
 
@@ -998,6 +1068,7 @@ contract GenerateGenesisPrecompileConfig is GenesisPrecompiler, Script {
         Vm.AccountAccess[] memory safeRecords = vm.stopAndReturnStateDiff();
         bytes32[] memory slots = saveWrittenSlots(address(simulatedDeployment), safeRecords);
         copyContractState(address(simulatedDeployment), address(governanceSafe), slots);
+        vm.deal(address(governanceSafe), governanceInitialBalance);
     }
 
     /// @dev `Safe.setup` calldata for every Safe genesis carries: the governance owners and threshold
@@ -1022,29 +1093,63 @@ contract GenerateGenesisPrecompileConfig is GenesisPrecompiler, Script {
         );
     }
 
-    /// @dev Builds the ten validator Safes the genesis validators are staked under. Each is a proxy
-    /// over the v1.5.0 SafeL2 singleton with the v1.5.0 CompatibilityFallbackHandler, no modules and
-    /// no guard, and its owners and threshold are the governance Safe's: `_safeSetupData` reads the
-    /// same `safeOwners` and `safeThreshold`. Like the governance Safe, each is created through the
-    /// real factory (the canonical v1.5.0 one, salt nonce = validator index) and its code and written
-    /// storage are then copied to its assigned address. The addresses are assigned rather than
-    /// derived, so a correction to the governance owners or threshold before genesis changes the
-    /// Safes' storage and never their addresses
+    /// @dev Builds the ten validator Safes the genesis validators are staked under, with salt nonces
+    /// 0 to 9
     function instantiateValidatorSafes() public returns (address[] memory simulatedDeployments) {
+        return _instantiateV150Safes(VALIDATOR_SAFE_BASE, VALIDATOR_SAFE_COUNT, 0);
+    }
+
+    /// @dev Builds the ten reserve Safes and gives each `RESERVE_SAFE_BALANCE`. Their setup data is
+    /// the validator Safes', so they take the next salt nonces, 10 to 19, or the factory would derive
+    /// the validator Safes' simulated addresses again
+    function instantiateReserveSafes() public returns (address[] memory simulatedDeployments) {
+        simulatedDeployments = _instantiateV150Safes(RESERVE_SAFE_BASE, RESERVE_SAFE_COUNT, VALIDATOR_SAFE_COUNT);
+        for (uint256 i; i < RESERVE_SAFE_COUNT; ++i) {
+            vm.deal(_reserveSafe(i), RESERVE_SAFE_BALANCE);
+        }
+    }
+
+    /// @dev Gives each Safe owner `SAFE_OWNER_BALANCE`. The owners are `safeOwners`, which the
+    /// governance, validator and reserve Safes share, and there must be `SAFE_OWNER_COUNT` of them, the
+    /// count `governanceInitialBalance` is derived with
+    function fundSafeOwners() public {
+        assertEq(safeOwners.length, SAFE_OWNER_COUNT, "safe owners: count differs from SAFE_OWNER_COUNT");
+        for (uint256 i; i < safeOwners.length; ++i) {
+            vm.deal(safeOwners[i], SAFE_OWNER_BALANCE);
+        }
+    }
+
+    /// @dev Builds `count` Safes at the assigned addresses `base + i`. Each is a proxy over the v1.5.0
+    /// SafeL2 singleton with the v1.5.0 CompatibilityFallbackHandler, no modules and no guard, and its
+    /// owners and threshold are the governance Safe's: `_safeSetupData` reads the same `safeOwners`
+    /// and `safeThreshold`. Like the governance Safe, each is created through the real factory (the
+    /// canonical v1.5.0 one, salt nonce `saltOffset + i`) and its code and written storage are then
+    /// copied to its assigned address. The addresses are assigned rather than derived, so a
+    /// correction to the governance owners or threshold before genesis changes the Safes' storage
+    /// and never their addresses
+    function _instantiateV150Safes(
+        address base,
+        uint256 count,
+        uint256 saltOffset
+    )
+        internal
+        returns (address[] memory simulatedDeployments)
+    {
         bytes memory setupData = _safeSetupData(SAFE_V150_FALLBACK_HANDLER);
-        simulatedDeployments = new address[](VALIDATOR_SAFE_COUNT);
-        for (uint256 i; i < VALIDATOR_SAFE_COUNT; ++i) {
+        simulatedDeployments = new address[](count);
+        for (uint256 i; i < count; ++i) {
             vm.startStateDiffRecording();
             // the v1.5.0 factory keeps the v1.4.1 `createProxyWithNonce` ABI
             address simulated = address(
-                SafeProxyFactory(SAFE_V150_PROXY_FACTORY).createProxyWithNonce(SAFE_V150_L2_SINGLETON, setupData, i)
+                SafeProxyFactory(SAFE_V150_PROXY_FACTORY)
+                    .createProxyWithNonce(SAFE_V150_L2_SINGLETON, setupData, saltOffset + i)
             );
             Vm.AccountAccess[] memory records = vm.stopAndReturnStateDiff();
             bytes32[] memory slots = saveWrittenSlots(simulated, records);
 
-            address target = _validatorSafe(i);
+            address target = address(uint160(base) + uint160(i));
             copyContractState(simulated, target, slots);
-            _assertValidatorSafe(target);
+            _assertV150Safe(target);
             simulatedDeployments[i] = simulated;
         }
     }
@@ -1055,19 +1160,23 @@ contract GenerateGenesisPrecompileConfig is GenesisPrecompiler, Script {
         return address(uint160(VALIDATOR_SAFE_BASE) + uint160(index));
     }
 
-    /// @dev Asserts a copied validator Safe carries the governance owners and threshold, the v1.5.0
-    /// SafeL2 singleton and the v1.5.0 CompatibilityFallbackHandler
-    function _assertValidatorSafe(address safe) internal view {
-        assertEq(
-            address(uint160(uint256(vm.load(safe, bytes32(0))))), SAFE_V150_L2_SINGLETON, "validator safe: singleton"
-        );
+    /// @dev The assigned address of reserve Safe `index`
+    function _reserveSafe(uint256 index) internal pure returns (address) {
+        require(index < RESERVE_SAFE_COUNT, "reserve safe index out of range");
+        return address(uint160(RESERVE_SAFE_BASE) + uint160(index));
+    }
+
+    /// @dev Asserts a copied validator or reserve Safe carries the governance owners and threshold,
+    /// the v1.5.0 SafeL2 singleton and the v1.5.0 CompatibilityFallbackHandler
+    function _assertV150Safe(address safe) internal view {
+        assertEq(address(uint160(uint256(vm.load(safe, bytes32(0))))), SAFE_V150_L2_SINGLETON, "v1.5.0 safe: singleton");
         assertEq(
             address(uint160(uint256(vm.load(safe, SAFE_FALLBACK_HANDLER_SLOT)))),
             SAFE_V150_FALLBACK_HANDLER,
-            "validator safe: fallback handler"
+            "v1.5.0 safe: fallback handler"
         );
-        assertEq(Safe(payable(safe)).getOwners(), safeOwners, "validator safe: owners");
-        assertEq(Safe(payable(safe)).getThreshold(), safeThreshold, "validator safe: threshold");
+        assertEq(Safe(payable(safe)).getOwners(), safeOwners, "v1.5.0 safe: owners");
+        assertEq(Safe(payable(safe)).getThreshold(), safeThreshold, "v1.5.0 safe: threshold");
     }
 
     /// @dev Writes `validator-safes.yaml`: a yaml sequence of the validator Safe addresses,
@@ -1131,12 +1240,22 @@ contract GenerateGenesisPrecompileConfig is GenesisPrecompiler, Script {
         vm.writeLine(dest, "  balance: 0");
     }
 
-    /// @dev Writes TEL precompile genesis account so EXTCODESIZE returns non-zero
+    /// @dev Writes the TEL precompile genesis account: one byte of code so EXTCODESIZE returns non-zero,
+    /// and the total supply. The node's TEL precompile keeps its total supply in slot 100
+    /// (`TOTAL_SUPPLY_SLOT`, here `TEL_TOTAL_SUPPLY_SLOT`), in wei, so genesis writes `TEL_TOTAL_SUPPLY`
+    /// there, in the storage format `yamlAppendGenesisAccount` writes
     function instantiateTelPrecompile() internal {
         vm.writeLine(dest, '"0x00000000000000000000000000000000000007e1": # TEL precompile');
         vm.writeLine(dest, "  nonce: 0");
         vm.writeLine(dest, "  balance: 0");
         vm.writeLine(dest, '  code: "0xfe"'); // use "" otherwise yaml deserializes a number
+        vm.writeLine(dest, "  storage:");
+        vm.writeLine(
+            dest,
+            string.concat(
+                '    "', vm.toString(TEL_TOTAL_SUPPLY_SLOT), '": "', vm.toString(bytes32(TEL_TOTAL_SUPPLY)), '"'
+            )
+        );
     }
 
     /// @dev Writes EIP-2935 and EIP-4788 system contracts configuration directly to the yaml
