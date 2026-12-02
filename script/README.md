@@ -109,13 +109,16 @@ specific to Telcoin Network. Each one does a single job and runs on its own:
 | `MainnetDeployUniswapV2.s.sol` | UniswapV2Factory and UniswapV2Router02 (no pairs) | genesis WTEL |
 | `MainnetDeployUniswapV3.s.sol` | UniswapV3Factory and the v3-periphery set (no pools) | genesis WTEL, Uniswap V2 |
 
+`script/mainnet/MainnetVerifyGenesis.s.sol` deploys nothing: it is the read-only check to run
+first, described below.
+
 The canonical cross-chain contracts (Safe v1.3.0 and v1.5.0, CreateX, the ERC-4337 EntryPoints,
 Permit2, the Safe 4337 module) are in genesis, described above, so they need no script.
 
 `MainnetDeployBase.sol` gives every script the same guarantees:
 
-- **Mainnet only.** A script refuses to run until `DeploymentsResolver.MAINNET_CHAIN_ID`
-  is set, then runs only against that chain. It reads `deployments-mainnet.json`
+- **Mainnet only.** A script runs only against `DeploymentsResolver.MAINNET_CHAIN_ID`
+  (`0x2db`, 731) and refuses any other chain. It reads `deployments-mainnet.json`
   directly; the resolver's fallback for unknown chain ids is the testnet file.
 - **Idempotent.** Every contract lands at a deterministic address. A script predicts
   each address first and skips anything that already has code, so a re-run sends no
@@ -132,7 +135,41 @@ Permit2, the Safe 4337 module) are in genesis, described above, so they need no 
 - **Records only real deployments.** The address book is written only with
   `--broadcast`; a dry run leaves it untouched.
 
+### Verifying the live chain against genesis
+
+`MainnetVerifyGenesis.s.sol` sends no transaction and needs no key. It checks three things:
+
+- **Genesis conformance.** Every account in `deployments/genesis/precompile-config.yaml` (all 94)
+  must have exactly the yaml's code, nonce, balance and storage at **block 0**.
+  If the node cannot serve block-0 state, set `GENESIS_CHECK_LATEST=true` to check the latest block instead.
+  There, code and storage stay exact, but a higher nonce, a changed balance or EIP-7702 code on an EOA only warn.
+- **Safe configuration**, at the latest block. The governance Safe and the 10 validator and 10 reserve Safes
+  (`tnSafes` in the address book) must have:
+  - the seven genesis owners and a threshold of 3
+  - the expected singleton and fallback handler (SafeL2 v1.4.1 for governance, SafeL2 v1.5.0 for the others)
+  - no modules, no guard and no module guard
+  - an EIP-712 domain bound to chain 731
+- **Address book.** Every genesis address in `deployments-mainnet.json` has code, and so does every
+  post-genesis address recorded there.
+  ConsensusRegistry's and WorkerConfigs' `owner()` is compared with the governance Safe. The node's
+  genesis ceremony sets those owners, so a difference is a WARN to resolve rather than a FAIL.
+
+Each problem prints a `FAIL` or `WARN` line, and the run reverts if any check failed. The expected owners
+and threshold live in `script/mainnet/utils/SafeGenesisSpec.sol`. `test/genesis/GenesisAddressBook.t.sol`
+keeps them equal to the generator's.
+
 ### Running mainnet scripts
+
+The `mainnet` RPC alias in `foundry.toml` reads `TN_MAINNET_RPC_URL`, so no URL is committed.
+Run in this order once the RPC is reachable:
+
+1. `cast chain-id --rpc-url mainnet` must print `731`.
+2. `forge script script/mainnet/MainnetVerifyGenesis.s.sol --rpc-url mainnet -vv` must finish with
+   `failures 0`. Resolve every `WARN` before going further.
+3. `MainnetDeployUniswapV2.s.sol`, then `MainnetDeployUniswapV3.s.sol`: dry-run first, then broadcast as
+   below. These are **production transactions**. A deployed contract can't be removed, though no balance
+   moves and the deployer gets no role.
+4. Commit the updated `deployments-mainnet.json`.
 
 Dry-run first, then broadcast with `--slow` so each transaction is confirmed before the
 next is sent:
@@ -208,9 +245,12 @@ All scripts read contract addresses from a per-network deployments file, resolve
 | ------- | ---------------- | -------------------------------------- | --------------------------------------- |
 | Testnet | `0x7e1` (2017)   | `deployments/deployments-testnet.json`  | `testnet` (node1.telcoin.network)        |
 | Devnet  | `0x7e1d` (32285) | `deployments/deployments-devnet.json`   | `devnet` (node1.devnet.telcoin.network)  |
-| Mainnet | TBD              | `deployments/deployments-mainnet.json`  | added once the chain id is finalized     |
+| Mainnet | `0x2db` (731)    | `deployments/deployments-mainnet.json`  | `mainnet` (reads `$TN_MAINNET_RPC_URL`)  |
 
 Genesis-assigned addresses (Safe infrastructure, ConsensusRegistry, magic addresses) are identical across networks because all networks share the same genesis configuration. `deployments-mainnet.json` is the genesis source of truth consumed by `GenerateGenesisPrecompileConfig`; its non-genesis keys stay zeroed until the mainnet scripts above actually deploy those contracts. The mainnet scripts address this file explicitly rather than through the resolver.
+The Safe keys that mainnet genesis added (`Multicall3`, `safeV141`, `safeV150`, `safeModules`, `tnSafes`)
+are zero, or empty lists, in the testnet and devnet files: those chains predate this genesis, and every
+file must carry every key for `Deployments` to decode.
 
 Devnet is reset frequently, so its file starts with only the genesis-assigned addresses plus canonical CREATE2 deployments like Permit2. Script-deployed addresses are zeroed after each reset and repopulated by the deploy scripts, which write their results back to the resolved file so subsequent scripts pick up the correct addresses. At the next reset, also set `WTEL` to its genesis vanity address `0x...37E1` (the current value is a pre-genesis CREATE2 deployment). Any other chain id (including local simulations and tests) falls back to the testnet file, preserving prior behavior.
 
