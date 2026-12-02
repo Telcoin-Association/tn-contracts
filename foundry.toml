@@ -51,8 +51,10 @@ verbosity = 2
 # deployments-devnet.json. deployments-mainnet.json is the genesis source of
 # truth consumed by GenerateGenesisPrecompileConfig, and the mainnet scripts under
 # script/mainnet/ fill its post-genesis keys; they address it explicitly and run
-# only once DeploymentsResolver.MAINNET_CHAIN_ID is set.
+# only against DeploymentsResolver.MAINNET_CHAIN_ID (0x2db, 731). The mainnet URL is
+# not committed: export TN_MAINNET_RPC_URL and pass `--rpc-url mainnet`.
 [rpc_endpoints]
+mainnet = "${TN_MAINNET_RPC_URL}"
 testnet = "https://node1.telcoin.network"
 devnet = "https://node1.devnet.telcoin.network"
 devnet2 = "https://node2.devnet.telcoin.network"

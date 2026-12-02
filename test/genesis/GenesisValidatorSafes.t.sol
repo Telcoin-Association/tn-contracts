@@ -7,6 +7,7 @@ import { Safe } from "safe-contracts/contracts/Safe.sol";
 import { SafeProxyFactory } from "safe-contracts/contracts/proxies/SafeProxyFactory.sol";
 import { GenerateGenesisPrecompileConfig } from "../../script/GenerateGenesisPrecompileConfig.s.sol";
 import { GenesisPrecompiler } from "../../deployments/genesis/GenesisPrecompiler.sol";
+import { DeploymentsResolver } from "../../deployments/DeploymentsResolver.sol";
 import { GenesisYamlAssertions } from "./GenesisYamlAssertions.sol";
 import { BlsG1PrecompileMockDeployed } from "../consensus/BlsG1PrecompileMock.sol";
 import { ConsensusRegistry } from "src/consensus/ConsensusRegistry.sol";
@@ -115,7 +116,7 @@ contract GenesisValidatorSafesTest is GenesisYamlAssertions, GenesisPrecompiler,
     /// @dev The Safe's EIP-712 domain, unchanged from v1.4.1 to v1.5.0: no name or version, only the
     /// chain id and the Safe's own address
     bytes32 constant DOMAIN_SEPARATOR_TYPEHASH = keccak256("EIP712Domain(uint256 chainId,address verifyingContract)");
-    uint256 constant MAINNET_CHAIN_ID = 731;
+    uint256 constant MAINNET_CHAIN_ID = DeploymentsResolver.MAINNET_CHAIN_ID;
 
     uint8 constant CALL = 0;
 
