@@ -84,14 +84,16 @@ contract GenesisAddressBookTest is Test {
 
     Deployments deployments;
     GeneratorConstants generator;
-    string yaml;
+    /// @dev Every account key in precompile-config.yaml
+    mapping(address => bool) genesisAccount;
+    uint256 genesisAccounts;
 
     function setUp() public {
         string memory json = vm.readFile(string.concat(vm.projectRoot(), "/deployments/deployments-mainnet.json"));
         deployments = abi.decode(vm.parseJson(json), (Deployments));
         generator = new GeneratorConstants();
         generator.setUp();
-        yaml = vm.readFile(string.concat(vm.projectRoot(), "/deployments/genesis/precompile-config.yaml"));
+        _readGenesisAccounts();
     }
 
     function test_specMatchesGeneratorSafeConfig() public view {
@@ -187,16 +189,31 @@ contract GenesisAddressBookTest is Test {
         _assertInYaml(deployments.Multicall3);
     }
 
-    /// @dev The yaml keys accounts by their address, quoted, in lowercase or checksummed form
-    function _assertInYaml(address account) internal view {
-        string memory lower = string.concat('"', LibString.toHexString(account), '":');
-        string memory checksummed = string.concat('"', vm.toString(account), '":');
-        assertTrue(
-            _has(yaml, lower) || _has(yaml, checksummed), string.concat("not a genesis account: ", vm.toString(account))
-        );
+    function test_readsEveryGenesisAccount() public view {
+        assertEq(genesisAccounts, 94);
     }
 
-    /// @dev forge's native search; solady's in-EVM `contains` runs out of gas on the 800 KB yaml
+    function _assertInYaml(address account) internal view {
+        assertTrue(genesisAccount[account], string.concat("not a genesis account: ", vm.toString(account)));
+    }
+
+    /// @dev Streams the yaml one line at a time and records each account key. Holding the whole
+    ///      800 KB file in memory and searching it once per address runs out of memory
+    function _readGenesisAccounts() internal {
+        string memory path = string.concat(vm.projectRoot(), "/deployments/genesis/precompile-config.yaml");
+        vm.closeFile(path);
+        while (true) {
+            string memory line = vm.readLine(path);
+            if (bytes(line).length == 0) break;
+            if (line.startsWith('"0x')) {
+                genesisAccount[vm.parseAddress(line.slice(1, 43))] = true;
+                ++genesisAccounts;
+            }
+        }
+        vm.closeFile(path);
+    }
+
+    /// @dev forge's native search; solady's in-EVM `contains` is slow on long strings
     function _has(string memory haystack, string memory needle) internal pure returns (bool) {
         return vm.indexOf(haystack, needle) != type(uint256).max;
     }
