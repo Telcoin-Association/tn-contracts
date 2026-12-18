@@ -77,6 +77,23 @@ contract MainnetVerifyGenesisTest is Test {
             vm.etch(nodeContracts[i], hex"00");
             vm.mockCall(nodeContracts[i], abi.encodeWithSelector(IOwnable.owner.selector), abi.encode(deployments.Safe));
         }
+
+        // the book also records what script/mainnet/deploy/ put on chain after genesis; the address
+        // book check only needs those entries to hold code, so stand in every one that is recorded
+        address[9] memory postGenesis = [
+            deployments.uniswapV2.UniswapV2Factory,
+            deployments.uniswapV2.UniswapV2Router02,
+            deployments.uniswapV3.UniswapV3Factory,
+            deployments.uniswapV3.NFTDescriptor,
+            deployments.uniswapV3.NonfungibleTokenPositionDescriptor,
+            deployments.uniswapV3.NonfungiblePositionManager,
+            deployments.uniswapV3.SwapRouter02,
+            deployments.uniswapV3.QuoterV2,
+            deployments.uniswapV3.TickLens
+        ];
+        for (uint256 i; i < postGenesis.length; ++i) {
+            if (postGenesis[i] != address(0)) vm.etch(postGenesis[i], hex"00");
+        }
     }
 
     // ---------------------------------------------------------------------------------------
