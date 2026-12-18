@@ -99,9 +99,18 @@ contract DeploymentsResolverTest is Test {
         assertEq(mainnet.StablecoinManager, address(0));
         assertEq(mainnet.GitAttestationRegistry, address(0));
         assertEq(mainnet.eXYZs.eUSD, address(0));
-        assertEq(mainnet.uniswapV2.UniswapV2Factory, address(0));
-        assertEq(mainnet.uniswapV3.UniswapV3Factory, address(0));
         assertEq(mainnet.uniswapV4.PoolManager, address(0));
+
+        // Uniswap V2 and V3, deployed through the Arachnid proxy by script/mainnet/deploy/
+        assertEq(mainnet.uniswapV2.UniswapV2Factory, 0x6C1115CcE1157f3a734ef8eB39EF558ea27D6E23);
+        assertEq(mainnet.uniswapV2.UniswapV2Router02, 0x0A2905A53E5Cf5CE705b07F2c2f6fc9b161f933a);
+        assertEq(mainnet.uniswapV3.UniswapV3Factory, 0xFFC36c6F2DF920cf0ce346b008FE31baC45D56A2);
+        assertEq(mainnet.uniswapV3.NFTDescriptor, 0x8c7439a002A5cfA3313Fff7918399860f1a6b93F);
+        assertEq(mainnet.uniswapV3.NonfungibleTokenPositionDescriptor, 0x0eEe4a14F03CF76Ff7308d991797A8e19A29581f);
+        assertEq(mainnet.uniswapV3.NonfungiblePositionManager, 0xbf610856Df60f932fFA911f3fd7Be64fD6C03ac0);
+        assertEq(mainnet.uniswapV3.SwapRouter02, 0xec142283A569858429A1d64E7E6B0fd48fC31b63);
+        assertEq(mainnet.uniswapV3.QuoterV2, 0x5fF5d490DD014066DE1a23a7d5A993295e4eD4a9);
+        assertEq(mainnet.uniswapV3.TickLens, 0xbEeb11DD033f0fE49Eb1434f439461386fd5bc99);
     }
 
     /// @notice The canonical contracts already live on testnet from post-genesis deployments are

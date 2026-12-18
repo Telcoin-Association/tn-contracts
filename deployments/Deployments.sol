@@ -16,6 +16,9 @@ struct Deployments {
     address CreateX;
     address GitAttestationRegistry;
     address Issuance;
+    /// @notice Multicall3 at its canonical cross-chain address
+    ///         0xcA11bde05977b3631167028862bE2a173976CA11. Genesis-assigned.
+    address Multicall3;
     address Safe;
     address SafeImpl;
     address SafeProxyFactory;
@@ -36,7 +39,11 @@ struct Deployments {
     EXYZs eXYZs;
     Erc4337 erc4337;
     MagicAddresses magicAddresses;
+    SafeModules safeModules;
     SafeV130 safeV130;
+    SafeV141 safeV141;
+    SafeV150 safeV150;
+    TnSafes tnSafes;
     UniswapV2 uniswapV2;
     UniswapV3 uniswapV3;
     UniswapV4 uniswapV4;
@@ -74,6 +81,71 @@ struct SafeV130 {
     address MultiSendCallOnly;
     address SignMessageLib;
     address SimulateTxAccessor;
+}
+
+/// @notice The rest of the canonical Safe v1.4.1 suite. The singleton, proxy factory and
+///         fallback handler keep their top-level keys (`SafeImpl`, `SafeProxyFactory`,
+///         `CompatibilityFallbackHandler`), which the genesis generator reads. Genesis-assigned.
+/// @notice Foundry decodes JSON data to Solidity structs using lexicographical ordering
+///         therefore upper-case struct member names must come **BEFORE** lower-case ones!
+struct SafeV141 {
+    address CreateCall;
+    address MultiSend;
+    address MultiSendCallOnly;
+    /// @notice SafeL2 singleton; the governance Safe's implementation
+    address SafeL2;
+    address SafeMigration;
+    /// @notice Safe's deterministic CREATE2 factory
+    address SafeSingletonFactory;
+    address SafeToL2Migration;
+    address SafeToL2Setup;
+    address SignMessageLib;
+    address SimulateTxAccessor;
+}
+
+/// @notice Canonical Safe v1.5.0 suite (all 13 contracts of the `canonical` registry).
+///         Genesis-assigned. The validator and reserve Safes run on `SafeL2` with
+///         `CompatibilityFallbackHandler`.
+/// @notice Foundry decodes JSON data to Solidity structs using lexicographical ordering
+///         therefore upper-case struct member names must come **BEFORE** lower-case ones!
+struct SafeV150 {
+    address CompatibilityFallbackHandler;
+    address CreateCall;
+    address ExtensibleFallbackHandler;
+    address MultiSend;
+    address MultiSendCallOnly;
+    address Safe;
+    address SafeL2;
+    address SafeMigration;
+    address SafeProxyFactory;
+    address SafeToL2Setup;
+    address SignMessageLib;
+    address SimulateTxAccessor;
+    address TokenCallbackHandler;
+}
+
+/// @notice Canonical Safe modules: the ERC-4337 module v0.3.0 and the passkey (WebAuthn)
+///         module v0.2.1 with its P-256 verifiers. Genesis-assigned.
+/// @notice Foundry decodes JSON data to Solidity structs using lexicographical ordering
+///         therefore upper-case struct member names must come **BEFORE** lower-case ones!
+struct SafeModules {
+    address DaimoP256Verifier;
+    address FCLP256Verifier;
+    address Safe4337Module;
+    address SafeModuleSetup;
+    address SafeWebAuthnSharedSigner;
+    address SafeWebAuthnSignerFactory;
+    address SafeWebAuthnSignerSingleton;
+}
+
+/// @notice Telcoin Network's own Safes, which share the governance Safe's owners and threshold.
+///         Genesis-assigned on mainnet; zero-length on networks whose genesis predates them.
+struct TnSafes {
+    /// @notice Reserve Safes for the next ten validators, 0x…07310005eed0 to 0x…07310005eed9
+    address[] reserves;
+    /// @notice Genesis validator Safes in validator order, 0x…07a00005eed0 to 0x…07a00005eed9
+    ///         (the same list as deployments/genesis/validator-safes.yaml)
+    address[] validators;
 }
 
 /// @notice Documents the magic / sentinel addresses used by Telcoin testnet contracts.
